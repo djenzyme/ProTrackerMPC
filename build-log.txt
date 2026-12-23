@@ -1,0 +1,40 @@
+
+=== SDL2: KMSDRM, GLES and ALSA only, using the MPC's own GPU and sound libraries at run time
+--   SDL_KMSDRM                  (Wanted: ON): ON
+--   SDL_ALSA                    (Wanted: ON): ON
+--   SDL_OPENGLES                (Wanted: ON): ON
+
+=== pt2-clone c33799a35c859fdaa0512b41ca333c68fc51b0bb with the MPC changes
+-- Found ALSA: /usr/lib/aarch64-linux-gnu/libasound.so (found version "1.2.8") 
+
+=== helpers
+
+=== package
+bundled libz.so.1
+bundled libSDL2-2.0.so.0
+
+=== checks
+/__w/_temp/pkg/Launchers/ProTracker/bin/protracker: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=905295ee7d0f0052e228d9dfda3c385649149b04, for GNU/Linux 3.7.0, stripped
+newest needed: GLIBC_2.34 (MPC has 2.39)
+2.9M	/__w/_temp/pkg/Launchers/ProTracker
+run 1: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+run 2: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+run 3: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+run 4: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+run 5: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+run 6: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+run 7: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+run 8: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+run 9: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+run 10: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+ProTracker launch Wed Dec 23 13:17:28 UTC 2026
+empty.adf: NOT READABLE (a game, a copy-protected or damaged disk, or its songs are packed)
+pid 10183
+ALSA lib seq_hw.c:466:(snd_seq_hw_open) open /dev/snd/seq failed: No such file or directory
+exit-button: cannot open ALSA sequencer
+ProTracker ended, status 0
+restarting MPC software
+MPC: screen 1024x768, rotation 270, landscape 768x1024
+MPC: cannot open the ALSA sequencer: no pads, buttons or MIDI
+empty.adf: NOT READABLE (a game, a copy-protected or damaged disk, or its songs are packed)
+smoke test passed
