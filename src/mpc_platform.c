@@ -3,6 +3,8 @@
  *
  * Settings (environment, set by the launcher's run.sh):
  *   MPC_ROTATION   0, 90 or 270 (default 270 when the screen is taller than wide, else 0)
+ *   MPC_WIDE       1 = fill the width of the screen; 0 = original proportions
+ *   MPC_MESSAGE    shown for a few seconds at the start
  *   MPC_VELOCITY   1 = how hard a pad or key is hit sets the volume, and is entered as command Cxx
  *   MPC_SHOTS      debug: folder for BMP files of what the user sees
  *   MPC_TEST       debug: file with timed test steps (see runTest)
@@ -166,7 +168,7 @@ static SDL_Texture *landscape, *keyboardTexture;
 static int PW, PH, LW, LH, rotation, KH;
 static SDL_Rect screenRect;
 static bool keyboardVisible, keyboardDirty = true;
-static char message[64];
+static char message[96];
 static uint32_t messageUntil;
 static char wantShot[64];
 
@@ -285,7 +287,12 @@ static void drawList(void)
 static void layout(void)
 {
 	const int areaH = LH - (keyboardVisible ? KH : 0);
+	static int wide = -1;
+	if (wide < 0)
+		wide = envInt("MPC_WIDE", 0);
 	int kx = LW / SCREEN_W, ky = areaH / SCREEN_H;
+	if (!wide && kx > LH / SCREEN_H)
+		kx = LH / SCREEN_H;	// square pixels, nearly the Amiga's shape; same width with the keyboard open
 	if (kx < 1) kx = 1;
 	if (ky < 1) ky = 1;
 	screenRect.w = SCREEN_W * kx;
@@ -311,9 +318,10 @@ void mpc_present(SDL_Texture *picture)
 	drawList();
 	if (message[0] && (int32_t)(messageUntil - SDL_GetTicks()) > 0)
 	{
-		const int w = (int)strlen(message) * FONT_CHAR_W * 4 + 60, y = screenRect.y + screenRect.h - 90;
+		const int s = SDL_clamp((LW - 80) / ((int)strlen(message) * FONT_CHAR_W), 1, 4);
+		const int w = (int)strlen(message) * FONT_CHAR_W * s + 60, y = screenRect.y + screenRect.h - 90;
 		fill((LW - w) / 2, y, w, 60, 0xF0B040);
-		drawText(message, LW / 2, y + 30, 4, 5, 0x101010);
+		drawText(message, LW / 2, y + 30, s, s + 1, 0x101010);
 	}
 	if (wantShot[0])
 	{
@@ -1060,6 +1068,11 @@ void mpc_tick(void)
 		SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
 		SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
 		startMidi();
+		if (getenv("MPC_MESSAGE") != NULL && *getenv("MPC_MESSAGE"))
+		{
+			say(getenv("MPC_MESSAGE"));
+			messageUntil += 6000;
+		}
 	}
 	runTest();
 	if (touchState == T_PENDING && SDL_GetTicks() - downTime >= PRESS_DELAY)

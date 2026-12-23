@@ -37,4 +37,6 @@ echo > "$W/steps"   # unchanged song: must quit by itself
 AZ0X_SCRIPT_SRCDIR="$L" timeout -k 5 30 sh "$L/run.sh"
 cat "$L/logs/launch.txt"; grep 'MPC:' "$L/logs/protracker.txt"
 grep -q 'ended, status 0' "$L/logs/launch.txt" || { echo "FAIL: did not quit"; exit 1; }
+cat "$W/card/ProTracker/Disks/DISKS.txt"
+grep -q "^empty.adf: NOT READABLE" "$W/card/ProTracker/Disks/DISKS.txt" || { echo "FAIL: disk list"; exit 1; }
 echo "smoke test passed"

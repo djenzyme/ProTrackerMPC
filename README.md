@@ -7,8 +7,10 @@ or later, 64-bit), with touch, an on-screen keyboard, and the MPC's pads and but
 ## Install
 
 1. Unzip the release to the top of the MPC's **SD card** (not a USB stick). It adds `Launchers/ProTracker/` and `ProTracker/`.
-2. Optional: copy `.adf` disk images to `ProTracker/Disks`. Each becomes a folder the next time ProTracker starts. Disks in
-   `OctaMED/Disks` (the OctaMED launcher) are unpacked here too. Games and copy-protected disks have no normal files and are skipped.
+2. Optional: copy disk images (`.adf`, `.adz`, `.dms`, or a `.zip` with them) to `ProTracker/Disks`. Each becomes a folder the next time ProTracker starts. Disks in
+   `OctaMED/Disks` (the OctaMED launcher) are unpacked here too.
+   `ProTracker/Disks/DISKS.txt` lists what was found on each. Disk Op. only shows songs until you press LOAD SAMPLE, so sample
+   disks look empty at first; songs made in OctaMED only play in OctaMED; most games hide their songs and can't be read.
 3. On the MPC: Preferences > Enhancements > Enable Enhancements. **Save your MPC project**: the launcher stops the MPC software.
 4. Open the mode menu, go to the page after the last one, press PROTRACKER.
 
@@ -49,14 +51,14 @@ USB and DIN MIDI keyboards play and enter notes (C-1 is MIDI note 48; notes outs
 On the on-screen keyboard Shift, Ctrl, Alt and Amiga stay down for the next key. Fn gives F1-F12, the numeric keypad (K) and Home/End/Page.
 All of ProTracker's own keys: `Launchers/ProTracker/ProTracker-help.txt`.
 
-Settings are at the top of `Launchers/ProTracker/run.sh`: `VELOCITY=1` makes notes as loud as you play them, `SEPARATION=100` is the Amiga's
+Settings are at the top of `Launchers/ProTracker/run.sh`: `WIDE=1` fills the width of the screen, `VELOCITY=1` makes notes as loud as you play them, `SEPARATION=100` is the Amiga's
 hard stereo, `AMIGA=A500` the duller sound. The rest is in `home/.config/protracker/protracker.ini` there. Sampling from the MPC's inputs is
 not set up. Log files are on in v0.x: `logs/` in the same folder.
 
 ## How it works
 
 `ci/build.sh` fetches pt2-clone at a fixed commit, applies `patches/pt2-clone-mpc.patch` and adds `src/mpc_platform.c`: picture (320x255 shown
-exactly 4x3, rotated), touch, keyboard, pads, buttons, MIDI. `mpc/unpack-disks.c` unpacks AmigaDOS disks; `mpc/mpc-exit-button.c` watches STOP;
+exactly 3x3 or 4x3, rotated), touch, keyboard, pads, buttons, MIDI. `mpc/unpack-disks.c` unpacks disk images (`.dms` with xDMS, public domain); `mpc/mpc-exit-button.c` watches STOP;
 `ci/smoke-test.sh` starts the result on GitHub's ARM machine (log: branch `ci-results`). To release: change `mpc/VERSION` and push to `main`.
 
 ## Licences

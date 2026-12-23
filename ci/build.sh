@@ -40,7 +40,15 @@ cmake --build "$WORK/pt" -j "$J" > "$WORK/pt-build.log" 2>&1 || { grep -A5 error
 
 step "helpers"
 cc -O2 -Wall -o "$WORK/mpc-exit-button" mpc/mpc-exit-button.c -lasound
-cc -O2 -Wall -o "$WORK/unpack-disks" mpc/unpack-disks.c
+# xDMS (public domain) for .dms images, from the emulator the OctaMED launcher uses
+A="$WORK/amiberry-lite"
+git init -q "$A"
+git -C "$A" sparse-checkout set --no-cone /src/archivers/dms/
+git -C "$A" fetch -q --depth 1 --filter=blob:none https://github.com/BlitterStudio/amiberry-lite 691aa6608c8e5c47f6e3ebf98bd79fa5a3276fef
+git -C "$A" remote add origin https://github.com/BlitterStudio/amiberry-lite
+git -C "$A" -c remote.origin.promisor=true -c remote.origin.partialclonefilter=blob:none -c advice.detachedHead=false checkout -q FETCH_HEAD
+cc -O2 -Wall -c -o "$WORK/unpack-disks.o" mpc/unpack-disks.c
+c++ -O2 -w -fno-exceptions -fno-rtti -static-libstdc++ -static-libgcc -Impc/dms-shim -I"$A/src/archivers/dms" -o "$WORK/unpack-disks" mpc/dms.cpp "$A"/src/archivers/dms/*.cpp "$WORK/unpack-disks.o" -lz
 
 step "package"
 L="$OUT/Launchers/ProTracker"
@@ -66,8 +74,9 @@ echo "Samples (WAV, IFF, AIFF, FLAC, raw) go here, or anywhere else on the card.
 	echo "Source: https://github.com/${GITHUB_REPOSITORY:-djenzyme/ProTrackerMPC}"
 	echo "ProTracker 2 clone by Olav Sorensen (BSD 3-Clause) $UPSTREAM commit $COMMIT, changed by patches/ and src/ in that repository"
 	echo "SDL $SDL_TAG (zlib licence)"
+	echo "xDMS by Andre Rodrigues de la Rocha (public domain), as in Amiberry-Lite"
 } > "$L/SOURCE.txt"
-SYSTEM_LIBS='^(linux-vdso|ld-linux|libc|libm|libdl|libpthread|librt|libasound)\.'
+SYSTEM_LIBS='^(linux-vdso|ld-linux|libc|libm|libdl|libpthread|librt|libstdc\+\+|libgcc_s|libasound)\.'
 export LD_LIBRARY_PATH="$P/lib"
 for b in "$L/bin/"*; do ldd "$b"; done | awk '/not found/{print "MISSING",$1 > "/dev/stderr"; exit 1} /=> \//{print $3}' | sort -u | while read -r lib; do
 	name=$(basename "$lib")

@@ -7,11 +7,12 @@
 #
 # On the SD card:
 #   Launchers/ProTracker/   this folder; home/.config/protracker/protracker.ini holds ProTracker's own settings
-#   ProTracker/             Modules, Samples, and Disks: every .adf file there is unpacked into a folder on the
-#                           next start. Disks in the OctaMED launcher's OctaMED/Disks are unpacked here too.
+#   ProTracker/             Modules, Samples, and Disks: every disk image there (.adf, .adz, .dms, or a .zip with
+#                           them) is unpacked into a folder on the next start; DISKS.txt there lists the results. Disks in the OctaMED launcher's OctaMED/Disks are unpacked here too.
 
 # ---- settings -----------------------------------------------------------------------------------
 ROTATION=270        # 270 = landscape the right way up on the MPC Live III
+WIDE=0              # 0 = original proportions, black borders at the sides; 1 = fill the width of the screen
 VELOCITY=0          # 1 = pads and MIDI keys play as loud as you hit them, and notes are entered with command Cxx
 SEPARATION=20       # stereo: 100 = hard left/right like a real Amiga, 20 = good for headphones, 0 = mono
 AMIGA=A1200         # A1200 = brighter, A500 = duller (more filtered)
@@ -57,9 +58,27 @@ mkdir -p "$T" "$P/Modules" "$P/Samples" "$P/Disks" "$D/home/.config/protracker"
 cp -r "$D/bin" "$D/lib" "$T/" || { echo "copy to /tmp failed"; exit 1; }
 chmod 755 "$T/bin/"*
 
-for d in "$P/Disks" "$CARD/OctaMED/Disks"; do
-	if [ -d "$d" ]; then "$T/bin/unpack-disks" "$d" "$P/Disks"; fi
-done
+# zipped disk images
+if command -v unzip > /dev/null; then
+	for z in "$P/Disks/"*.zip "$P/Disks/"*.ZIP; do
+		[ -f "$z" ] || continue
+		mkdir -p "$T/zip"
+		unzip -q -o "$z" -d "$T/zip" && find "$T/zip" -type f ! -name '._*' | grep -iE '\.(adf|adz|dms)$' | while read -r f; do
+			[ -e "$P/Disks/$(basename "$f")" ] || cp "$f" "$P/Disks/"
+		done
+		rm -rf "$T/zip"
+	done
+fi
+# DISKS.txt says what became of every disk image; disks that turn out unreadable are also shown on the screen once
+"$T/bin/unpack-disks" "$P/Disks" "$P/Disks" "$CARD/OctaMED/Disks" > "$T/disks.txt"
+cat "$T/disks.txt"
+MPC_MESSAGE=
+if ! cmp -s "$T/disks.txt" "$P/Disks/DISKS.txt"; then
+	bad=$(grep -c "NOT READABLE" "$T/disks.txt")
+	[ "$bad" = 0 ] || MPC_MESSAGE="$bad DISK(S) NOT READABLE: SEE DISKS.TXT IN PROTRACKER/DISKS"
+	cp "$T/disks.txt" "$P/Disks/DISKS.txt"
+fi
+export MPC_MESSAGE
 
 # ProTracker's settings: kept between starts, except those that depend on the MPC or are set above
 INI="$D/home/.config/protracker/protracker.ini"
@@ -78,7 +97,7 @@ cmp -s "$T/protracker.ini" "$INI" || cp "$T/protracker.ini" "$INI"
 
 export LD_LIBRARY_PATH="$T/lib" HOME="$D/home"
 export SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-kmsdrm}" SDL_AUDIODRIVER="${SDL_AUDIODRIVER:-alsa}" AUDIODEV=plughw:0,0
-export MPC_ROTATION="$ROTATION" MPC_VELOCITY="$VELOCITY"
+export MPC_ROTATION="$ROTATION" MPC_VELOCITY="$VELOCITY" MPC_WIDE="$WIDE"
 sync
 STOPPED=1
 systemctl stop acvs
