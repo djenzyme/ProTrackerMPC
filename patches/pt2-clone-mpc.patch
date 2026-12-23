@@ -1,0 +1,289 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index f9adfbb..ee23fe5 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -19,6 +19,11 @@ file(GLOB pt2-clone_SRC
+ 	"${pt2-clone_SOURCE_DIR}/src/gfx/*.c"
+ )
+ 
++option(MPC "Akai MPC Live III: touch, on-screen keyboard, pads and buttons" OFF)
++if(MPC)
++	list(APPEND pt2-clone_SRC "${pt2-clone_SOURCE_DIR}/src/mpc/mpc_platform.c")
++endif()
++
+ add_executable(pt2-clone ${pt2-clone_SRC})
+ target_include_directories(pt2-clone SYSTEM PRIVATE ${SDL2_INCLUDE_DIRS})
+ 
+@@ -29,3 +34,13 @@ endif()
+ 
+ target_link_libraries(pt2-clone PRIVATE m ${SDL2_LIBRARIES})
+ install(TARGETS pt2-clone RUNTIME DESTINATION bin)
++
++if(MPC)
++	target_compile_definitions(pt2-clone PRIVATE MPC)
++	find_package(ALSA)
++	if(ALSA_FOUND)
++		target_compile_definitions(pt2-clone PRIVATE MPC_HAVE_ALSA)
++		target_link_libraries(pt2-clone PRIVATE ${ALSA_LIBRARIES})
++		target_include_directories(pt2-clone SYSTEM PRIVATE ${ALSA_INCLUDE_DIRS})
++	endif()
++endif()
+diff --git a/src/pt2_askbox.c b/src/pt2_askbox.c
+index e7039fd..1162824 100644
+--- a/src/pt2_askbox.c
++++ b/src/pt2_askbox.c
+@@ -11,6 +11,9 @@
+ #include "pt2_mod2wav.h"
+ #include "pt2_pat2smp.h"
+ #include "pt2_askbox.h"
++#ifdef MPC
++#include "mpc/mpc_platform.h"
++#endif
+ #include "pt2_posed.h"
+ 
+ #define INIT_BUTTONS(num, abortRetVal, defRetVal) \
+@@ -310,10 +313,17 @@ uint32_t askBox(uint32_t dialogType, const char *statusText)
+ 		beginFPSCounter();
+ 		sinkVisualizerBars();
+ 		updateChannelSyncBuffer();
++#ifdef MPC
++		mpc_tick();
++#endif
+ 		readMouseXY();
+ 
+ 		while (SDL_PollEvent(&event))
+ 		{
++#ifdef MPC
++			if (mpc_handleEvent(&event))
++				continue;
++#endif
+ 			if (event.type == SDL_WINDOWEVENT)
+ 			{
+ 				if (event.window.event == SDL_WINDOWEVENT_HIDDEN)
+diff --git a/src/pt2_diskop.c b/src/pt2_diskop.c
+index 6dd9da9..80b7d6a 100644
+--- a/src/pt2_diskop.c
++++ b/src/pt2_diskop.c
+@@ -971,3 +971,14 @@ void updateDiskOp(void)
+ 		}
+ 	}
+ }
++
++#ifdef MPC
++const char *mpc_diskOpName(int32_t row, bool *isDir)
++{
++	const int32_t i = diskop.scrollOffset + row;
++	if (diskop.isFilling || diskOpEntry == NULL || i < 0 || i >= diskop.numEntries || diskOpEntry[i].nameU == NULL)
++		return NULL;
++	*isDir = diskOpEntry[i].isDir;
++	return diskOpEntry[i].nameU;
++}
++#endif
+diff --git a/src/pt2_edit.c b/src/pt2_edit.c
+index 1d646d9..ba83ace 100644
+--- a/src/pt2_edit.c
++++ b/src/pt2_edit.c
+@@ -86,6 +86,10 @@ static uint8_t quantizeCheck(uint8_t row)
+ 	return row;
+ }
+ 
++#ifdef MPC
++static int32_t mpcNote = -1, mpcVolume = -1;
++#endif
++
+ static void jamAndPlaceSample(SDL_Scancode scancode, bool normalMode)
+ {
+ 	uint8_t chNum = cursor.channel;
+@@ -95,6 +99,10 @@ static void jamAndPlaceSample(SDL_Scancode scancode, bool normalMode)
+ 	note_t *note = &song->patterns[song->currPattern][(quantizeCheck(song->currRow) * PAULA_VOICES) + chNum];
+ 
+ 	int8_t noteVal = normalMode ? keyToNote(scancode) : pNoteTable[editor.currSample];
++#ifdef MPC
++	if (mpcNote >= 0)
++		noteVal = (int8_t)mpcNote;
++#endif
+ 	if (noteVal >= 0)
+ 	{
+ 		moduleSample_t *s = &song->samples[editor.currSample];
+@@ -113,6 +121,10 @@ static void jamAndPlaceSample(SDL_Scancode scancode, bool normalMode)
+ 
+ 			ch->n_samplenum = editor.currSample;
+ 			ch->n_volume = s->volume;
++#ifdef MPC
++			if (mpcVolume >= 0)
++				ch->n_volume = (int8_t)mpcVolume;
++#endif
+ 			ch->n_period = tempPeriod;
+ 			ch->n_start = &song->sampleData[s->offset];
+ 			ch->n_length = (uint16_t)((s->loopStart > 0) ? (s->loopStart + s->loopLength) >> 1 : s->length >> 1);
+@@ -166,6 +178,14 @@ static void jamAndPlaceSample(SDL_Scancode scancode, bool normalMode)
+ 					note->sample = editor.sampleZero ? 0 : (editor.currSample + 1);
+ 					note->period = cleanPeriod;
+ 
++#ifdef MPC
++					if (mpcVolume >= 0)
++					{
++						note->command = 0xC;
++						note->param = (uint8_t)mpcVolume;
++					}
++					else
++#endif
+ 					if (editor.autoInsFlag)
+ 					{
+ 						note->command = editor.effectMacros[editor.autoInsSlot] >> 8;
+@@ -438,6 +458,16 @@ bool handleSpecialKeys(SDL_Scancode scancode)
+ 	return false;
+ }
+ 
++#ifdef MPC
++void mpc_playNote(int32_t note, int32_t velocity)
++{
++	mpcNote = note;
++	mpcVolume = velocity > 0 ? (song->samples[editor.currSample].volume * velocity + 126) / 127 : -1;
++	jamAndPlaceSample(SDL_SCANCODE_Z, true);
++	mpcNote = mpcVolume = -1;
++}
++#endif
++
+ void handleSampleJamming(SDL_Scancode scancode) // used for the sampling feature (in SAMPLER)
+ {
+ 	const int32_t chNum = cursor.channel;
+diff --git a/src/pt2_main.c b/src/pt2_main.c
+index 071618b..f5b9214 100644
+--- a/src/pt2_main.c
++++ b/src/pt2_main.c
+@@ -34,6 +34,9 @@
+ #include "pt2_visuals_sync.h"
+ #include "pt2_sampling.h"
+ #include "pt2_askbox.h"
++#ifdef MPC
++#include "mpc/mpc_platform.h"
++#endif
+ #include "pt2_replayer.h"
+ #include "pt2_textedit.h"
+ 
+@@ -154,7 +157,9 @@ int main(int argc, char *argv[])
+ 	act.sa_handler = exceptionHandler;
+ 	act.sa_flags = SA_RESETHAND;
+ 
++#ifndef MPC // the four numbers combined are 15: SIGTERM, which must reach SDL as a request to quit
+ 	sigaction(SIGILL | SIGABRT | SIGFPE | SIGSEGV, &act, &oldAct);
++#endif
+ 	sigaction(SIGILL, &act, &oldAct);
+ 	sigaction(SIGABRT, &act, &oldAct);
+ 	sigaction(SIGFPE, &act, &oldAct);
+@@ -358,6 +363,9 @@ int main(int argc, char *argv[])
+ 		handleThreadedAskBox();
+ 		sinkVisualizerBars();
+ 		updateChannelSyncBuffer();
++#ifdef MPC
++		mpc_tick();
++#endif
+ 		readMouseXY();
+ 		readKeyModifiers(); // set/clear CTRL/ALT/SHIFT/AMIGA key states
+ 		handleInput();
+@@ -385,6 +393,10 @@ static void handleInput(void)
+ 	SDL_Event event;
+ 	while (SDL_PollEvent(&event))
+ 	{
++#ifdef MPC
++		if (mpc_handleEvent(&event))
++			continue;
++#endif
+ 		if (event.type == SDL_WINDOWEVENT)
+ 		{
+ 			if (event.window.event == SDL_WINDOWEVENT_HIDDEN)
+diff --git a/src/pt2_mouse.c b/src/pt2_mouse.c
+index b8ca7c1..b5053b2 100644
+--- a/src/pt2_mouse.c
++++ b/src/pt2_mouse.c
+@@ -33,6 +33,9 @@
+ #include "pt2_replayer.h"
+ #include "pt2_posed.h"
+ #include "pt2_textedit.h"
++#ifdef MPC
++#include "mpc/mpc_platform.h"
++#endif
+ 
+ SDL_Cursor *cursors[NUM_CURSORS]; // globalized
+ 
+@@ -276,6 +279,15 @@ void readMouseXY(void)
+ 		updatePointerColor();
+ 	}
+ 
++#ifdef MPC
++	mouse.setPosFlag = false;
++	mouse.buttonState = mpc_getMouse(&mouse.x, &mouse.y);
++	mouse.absX = mouse.rawX = mouse.x;
++	mouse.absY = mouse.rawY = mouse.y;
++	setSpritePos(SPRITE_MOUSE_POINTER, mouse.x, mouse.y);
++	return;
++#endif
++
+ 	if (mouse.setPosFlag)
+ 	{
+ 		if (!video.windowHidden)
+diff --git a/src/pt2_visuals.c b/src/pt2_visuals.c
+index 52dec1a..f25e016 100644
+--- a/src/pt2_visuals.c
++++ b/src/pt2_visuals.c
+@@ -36,6 +36,9 @@
+ #include "pt2_audio.h"
+ #include "pt2_posed.h"
+ #include "pt2_textedit.h"
++#ifdef MPC
++#include "mpc/mpc_platform.h"
++#endif
+ 
+ typedef struct sprite_t
+ {
+@@ -1717,6 +1720,10 @@ void flipFrame(void)
+ 
+ 	SDL_UpdateTexture(video.texture, NULL, video.frameBuffer, SCREEN_W * sizeof (int32_t));
+ 
++#ifdef MPC
++	mpc_present(video.texture);
++	(void)minimized;
++#else
+ 	// SDL 2.0.14 bug on Windows (?): This function consumes ever-increasing memory if the program is minimized
+ 	if (!minimized)
+ 		SDL_RenderClear(video.renderer);
+@@ -1725,6 +1732,7 @@ void flipFrame(void)
+ 		SDL_RenderCopy(video.renderer, video.texture, NULL, &video.renderRect);
+ 	else
+ 		SDL_RenderCopy(video.renderer, video.texture, NULL, NULL);
++#endif
+ 
+ 	SDL_RenderPresent(video.renderer);
+ 
+@@ -1897,6 +1905,9 @@ void updateRenderSizeVars(void)
+ 
+ void toggleFullscreen(void)
+ {
++#ifdef MPC
++	return; // always full screen
++#endif
+ 	video.fullscreen ^= 1;
+ 	if (video.fullscreen)
+ 		SDL_SetWindowFullscreen(video.window, SDL_WINDOW_FULLSCREEN_DESKTOP);
+@@ -1988,6 +1999,12 @@ bool setupVideo(void)
+ #endif
+ 	SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
+ 
++#ifdef MPC
++	(void)windowFlags; (void)screenW; (void)screenH;
++	config.hwMouse = false;
++	if (!mpc_createWindow(&video.window, &video.renderer, rendererFlags))
++		return false;
++#else
+ 	video.window = SDL_CreateWindow("", SDL_WINDOWPOS_CENTERED,
+ 		SDL_WINDOWPOS_CENTERED, screenW, screenH, windowFlags);
+ 
+@@ -2015,6 +2032,7 @@ bool setupVideo(void)
+ 		}
+ 	}
+ 
++#endif
+ 	SDL_SetRenderDrawBlendMode(video.renderer, SDL_BLENDMODE_NONE);
+ 
+ 	if (config.pixelFilter == PIXELFILTER_LINEAR)
