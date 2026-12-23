@@ -53,7 +53,10 @@ chmod 755 "$L/run.sh" "$L/bin/"*
 cp README.md "$L/README.txt"
 cp "$S/release/help.txt" "$L/ProTracker-help.txt"
 cp COPYING "$L/licenses/GPL-3.0 - MPC changes and helpers.txt"
-cp "$S/LICENSES.txt" "$L/licenses/pt2-clone.txt"
+cp "$S/LICENSE" "$L/licenses/pt2-clone.txt"
+cp "$S/LICENSES.txt" "$L/licenses/pt2-clone - parts by others.txt"
+(cd "$S/src" && find . -iname "*licen*" -type f | while read -r f; do cp "$f" "$L/licenses/pt2-clone - $(echo "${f#./}" | tr / -)"; done)
+grep -q "Redistribution and use" "$L/licenses/pt2-clone.txt"
 cp "$WORK/SDL/LICENSE.txt" "$L/licenses/SDL2.txt"
 echo "Copy .adf disk images here. They are unpacked into folders the next time ProTracker starts." > "$OUT/ProTracker/Disks/README.txt"
 echo "Songs (.mod) go here, or anywhere else on the card." > "$OUT/ProTracker/Modules/README.txt"
