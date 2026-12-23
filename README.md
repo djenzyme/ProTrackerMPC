@@ -2,7 +2,7 @@
 
 The [ProTracker 2 clone](https://github.com/8bitbubsy/pt2-clone) by Olav Sørensen (8bitbubsy), full screen on the MPC Live III (MPC 3.11
 or later, 64-bit), with touch, an on-screen keyboard, and the MPC's pads and buttons. Nothing else is needed: no ROM, no Amiga disks.
-**v0.1: tested on a PC, not yet on an MPC.**
+**v1.0: tested on an MPC Live III.**
 
 ## Install
 
@@ -53,7 +53,7 @@ All of ProTracker's own keys: `Launchers/ProTracker/ProTracker-help.txt`.
 
 Settings are at the top of `Launchers/ProTracker/run.sh`: `WIDE=1` fills the width of the screen, `VELOCITY=1` makes notes as loud as you play them, `SEPARATION=100` is the Amiga's
 hard stereo, `AMIGA=A500` the duller sound. The rest is in `home/.config/protracker/protracker.ini` there. Sampling from the MPC's inputs is
-not set up. Log files are on in v0.x: `logs/` in the same folder.
+not set up. For troubleshooting, `LOGS=1` writes `logs/` in the same folder.
 
 ## How it works
 

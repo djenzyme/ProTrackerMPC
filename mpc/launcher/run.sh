@@ -19,7 +19,7 @@ AMIGA=A1200         # A1200 = brighter, A500 = duller (more filtered)
 SOUND_BUFFER=512    # smaller = quicker response, larger = safer (256, 512, 1024, 2048)
 EXIT_NOTE=0x51      # STOP button
 EXIT_HOLD_MS=1000
-LOGS=1              # 1 = write logs/ in this folder (troubleshooting); 0 = no logs, to spare the SD card
+LOGS=0              # 1 = write logs/ in this folder (troubleshooting); 0 = no logs, to spare the SD card
 # -------------------------------------------------------------------------------------------------
 
 D="${AZ0X_SCRIPT_SRCDIR:-$(cd "$(dirname "$0")" && pwd)}"
