@@ -3,7 +3,7 @@
 # Run from the repository root in debian:bookworm on 64-bit ARM.   usage: ci/build.sh <output dir>
 set -euo pipefail
 UPSTREAM=https://github.com/8bitbubsy/pt2-clone
-COMMIT=c33799a35c859fdaa0512b41ca333c68fc51b0bb
+COMMIT=8d141e365d936c9452584d47f085370ca3f202a7
 SDL_TAG=release-2.32.10
 OUT=$(realpath -m "${1:-out}")
 ROOT=$(pwd)
@@ -54,6 +54,9 @@ step "package"
 L="$OUT/Launchers/ProTracker"
 rm -rf "$OUT"; mkdir -p "$L/bin" "$L/lib" "$L/licenses" "$OUT/ProTracker/"{Modules,Samples,Disks}
 cp mpc/launcher/* "$S/release/other/protracker.ini" "$L/"
+# whole-song WAVs at the MPC's own rate (pt2-clone's default is 48000 since v1.96)
+sed -i 's/^MOD2WAVFREQUENCY=.*/MOD2WAVFREQUENCY=44100/' "$L/protracker.ini"
+grep -q '^MOD2WAVFREQUENCY=44100' "$L/protracker.ini"
 cp "$WORK/pt/bin/pt2-clone" "$L/bin/protracker"
 cp "$WORK/mpc-exit-button" "$WORK/unpack-disks" "$L/bin/"
 strip "$L/bin/"*

@@ -10,4 +10,10 @@ Good to know:
 
 - **WAV for the MPC:** MOD2WAV saves the whole song as a 16-bit 44.1 kHz stereo file in the folder that Disk Op. shows. PAT2SMP turns a pattern into a sample, which SAVE SAMPLE in Disk Op. saves as a WAV.
 - **Picture:** original proportions; `WIDE=1` in `run.sh` fills the width of the screen.
-- **Changed since v0.2:** logs are now off, to spare the SD card. For troubleshooting, set `LOGS=1` in `run.sh`.
+- **Logs** are off, to spare the SD card. For troubleshooting, set `LOGS=1` in `run.sh`.
+
+Changed since v1.0:
+
+- ProTracker 2 clone updated from v1.95 to v1.96, with its fixes up to 29 December 2026.
+- New sound engine, slightly cleaner in the highest frequencies. The Amiga filters are modelled more closely, so songs that use the "LED" filter or `AMIGA=A500` can sound a little different.
+- Fixed: a question could get stuck on the screen after the numeric keypad's `.` key (`K.` on the on-screen keyboard).
