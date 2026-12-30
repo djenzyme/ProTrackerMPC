@@ -12,13 +12,14 @@
  * different button can be picked.
  *
  * Second way out that needs no MIDI: hold three or more fingers on the touch screen (default
- * /dev/input/event2, read alongside the app) for 2 s -> SIGTERM; still held 5 s later -> SIGKILL.
+ * /dev/input/event2; "auto" = the first one there is; read alongside the app) for 2 s -> SIGTERM; still held 5 s later -> SIGKILL.
  *
  * Exits by itself when <pid> is gone. Build: cc -O2 -o mpc-exit-button mpc-exit-button.c -lasound
  */
 #include <alsa/asoundlib.h>
 #include <fcntl.h>
 #include <linux/input.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 #include <errno.h>
 #include <poll.h>
@@ -36,6 +37,23 @@ static long long nowMs(void) {
 
 static int alive(pid_t pid) {
 	return kill(pid, 0) == 0 || errno == EPERM;
+}
+
+static int openTouch(const char *dev) {
+	if (strcmp(dev, "auto"))
+		return open(dev, O_RDONLY | O_NONBLOCK);
+	for (int i = 0; i < 32; i++) {
+		char path[40];
+		unsigned char abs[ABS_MAX / 8 + 1] = {0};
+		snprintf(path, sizeof(path), "/dev/input/event%d", i);
+		int fd = open(path, O_RDONLY | O_NONBLOCK);
+		if (fd < 0)
+			continue;
+		if (ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(abs)), abs) >= 0 && (abs[ABS_MT_TRACKING_ID / 8] >> (ABS_MT_TRACKING_ID % 8) & 1))
+			return fd;
+		close(fd);
+	}
+	return -1;
 }
 
 static int connectMpcPorts(snd_seq_t *seq, int myPort, FILE *log) {
@@ -93,7 +111,7 @@ int main(int argc, char **argv) {
 	snd_seq_poll_descriptors(seq, pfd, npfd, POLLIN);
 
 	/* touch screen: count fingers via multitouch tracking ids (shared read, the app still gets events) */
-	int touchFd = open(touchDev, O_RDONLY | O_NONBLOCK);
+	int touchFd = openTouch(touchDev);
 	if (log) fprintf(log, "exit-button: touch %s %s\n", touchDev, touchFd >= 0 ? "open (hold 3 fingers 2 s to exit)" : "not available");
 	int slotActive[16] = {0}, curSlot = 0, nfds = npfd;
 	if (touchFd >= 0) { pfd[npfd].fd = touchFd; pfd[npfd].events = POLLIN; nfds++; }

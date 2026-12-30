@@ -1,6 +1,6 @@
-name: Build ProTracker launcher for MPC Live III
+name: Build ProTracker launcher for MPC
 
-# Builds the ProTracker 2 clone for 64-bit ARM and packages it as an MPC launcher.
+# Builds the ProTracker 2 clone for 64-bit ARM (MPC Live III) and 32-bit ARM (first-generation MPCs) and packages both as one MPC launcher.
 # A release is published when mpc/VERSION holds a version that has no release yet (v0.x: pre-release).
 
 on:
@@ -22,19 +22,23 @@ jobs:
     steps:
       - name: Install build tools
         run: |
+          dpkg --add-architecture armhf
           apt-get update
           apt-get install -y --no-install-recommends build-essential git ca-certificates cmake pkg-config file binutils \
-            libasound2-dev libdrm-dev libgbm-dev libegl-dev libgles-dev libudev-dev zlib1g-dev
+            libasound2-dev libdrm-dev libgbm-dev libegl-dev libgles-dev libudev-dev zlib1g-dev \
+            gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libasound2-dev:armhf zlib1g-dev:armhf qemu-user-static
           git config --global --add safe.directory '*'
       - uses: actions/checkout@v4
       - name: Build
         run: |
           set -o pipefail
           bash ci/build.sh "$RUNNER_TEMP/pkg" 2>&1 | tee build-log.txt
+          bash ci/build-gen1.sh "$RUNNER_TEMP/pkg" 2>&1 | tee -a build-log.txt
       - name: Start it
         run: |
           set -o pipefail
           bash ci/smoke-test.sh "$RUNNER_TEMP/pkg" 2>&1 | tee -a build-log.txt
+          bash ci/smoke-test-gen1.sh "$RUNNER_TEMP/pkg" 2>&1 | tee -a build-log.txt
       - name: Put the log on the ci-results branch
         if: always()
         run: |
@@ -69,9 +73,9 @@ jobs:
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             echo "Release $tag exists; change mpc/VERSION to publish a new one."; exit 0
           fi
-          chmod 755 pkg/Launchers/ProTracker/run.sh pkg/Launchers/ProTracker/bin/*
-          zip="ProTracker-MPC-Live-III-$tag.zip"
+          chmod 755 pkg/Launchers/ProTracker/run.sh pkg/Launchers/ProTracker/bin/* pkg/Launchers/ProTracker/bin32/*
+          zip="ProTracker-MPC-$tag.zip"
           (cd pkg && zip -qr "../$zip" Launchers ProTracker)
           case "$tag" in v0.*) pre=--prerelease ;; *) pre= ;; esac
           gh release create "$tag" "$zip" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" $pre \
-            --title "ProTracker for MPC Live III $tag" --notes-file src/mpc/RELEASE_NOTES.md
+            --title "ProTracker for MPC $tag" --notes-file src/mpc/RELEASE_NOTES.md

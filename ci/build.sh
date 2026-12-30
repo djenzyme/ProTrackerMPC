@@ -5,6 +5,7 @@ set -euo pipefail
 UPSTREAM=https://github.com/8bitbubsy/pt2-clone
 COMMIT=8d141e365d936c9452584d47f085370ca3f202a7
 SDL_TAG=release-2.32.10
+DMS_COMMIT=691aa6608c8e5c47f6e3ebf98bd79fa5a3276fef
 OUT=$(realpath -m "${1:-out}")
 ROOT=$(pwd)
 WORK=$(mktemp -d)
@@ -44,7 +45,7 @@ cc -O2 -Wall -o "$WORK/mpc-exit-button" mpc/mpc-exit-button.c -lasound
 A="$WORK/amiberry-lite"
 git init -q "$A"
 git -C "$A" sparse-checkout set --no-cone /src/archivers/dms/
-git -C "$A" fetch -q --depth 1 --filter=blob:none https://github.com/BlitterStudio/amiberry-lite 691aa6608c8e5c47f6e3ebf98bd79fa5a3276fef
+git -C "$A" fetch -q --depth 1 --filter=blob:none https://github.com/BlitterStudio/amiberry-lite "$DMS_COMMIT"
 git -C "$A" remote add origin https://github.com/BlitterStudio/amiberry-lite
 git -C "$A" -c remote.origin.promisor=true -c remote.origin.partialclonefilter=blob:none -c advice.detachedHead=false checkout -q FETCH_HEAD
 cc -O2 -Wall -c -o "$WORK/unpack-disks.o" mpc/unpack-disks.c

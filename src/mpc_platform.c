@@ -1,11 +1,13 @@
 /*
- * Akai MPC Live III support for the ProTracker 2 clone. See mpc_platform.h.  GPL-3.0 or later.
+ * Akai MPC support for the ProTracker 2 clone. See mpc_platform.h.  GPL-3.0 or later.
+ * MPC_DIRECT (first-generation MPCs, 32-bit): no GPU, see mpc_direct.h; fewer buttons, see gen1Button().
  *
  * Settings (environment, set by the launcher's run.sh):
  *   MPC_ROTATION   0, 90 or 270 (default 270 when the screen is taller than wide, else 0)
  *   MPC_WIDE       1 = fill the width of the screen; 0 = original proportions
  *   MPC_MESSAGE    shown for a few seconds at the start
  *   MPC_VELOCITY   1 = how hard a pad or key is hit sets the volume, and is entered as command Cxx
+ *   MPC_GEN1       1 = buttons of a first-generation MPC (default with MPC_DIRECT)
  *   MPC_SHOTS      debug: folder for BMP files of what the user sees
  *   MPC_TEST       debug: file with timed test steps (see runTest)
  */
@@ -31,6 +33,12 @@
 #include "../pt2_textout.h"
 #include "../pt2_config.h"
 #include "mpc_platform.h"
+#ifdef MPC_DIRECT
+#include "mpc_direct.h"
+#define GEN1_DEFAULT 1
+#else
+#define GEN1_DEFAULT 0
+#endif
 
 static int envInt(const char *name, int def)
 {
@@ -164,7 +172,14 @@ static void runSteps(void)
 
 static SDL_Window *window;
 static SDL_Renderer *renderer;
-static SDL_Texture *landscape, *keyboardTexture;
+#ifdef MPC_DIRECT
+static SDL_Surface *landscapePixels;
+static uint32_t *expanded;
+#define landscape NULL	// the renderer draws into landscapePixels when it has no other target
+#else
+static SDL_Texture *landscape;
+#endif
+static SDL_Texture *keyboardTexture;
 static int PW, PH, LW, LH, rotation, KH;
 static SDL_Rect screenRect;
 static bool keyboardVisible, keyboardDirty = true;
@@ -212,6 +227,21 @@ static void drawText(const char *text, int cx, int cy, int sx, int sy, uint32_t 
 
 bool mpc_createWindow(SDL_Window **w, SDL_Renderer **r, uint32_t rendererFlags)
 {
+#ifdef MPC_DIRECT
+	// the window is only there because ProTracker asks for one; everything is drawn into landscapePixels
+	(void)rendererFlags;
+	if (!direct_open())
+	{
+		fprintf(stderr, "MPC: NO PICTURE: the display could not be opened\n");
+		return false;
+	}
+	*w = window = SDL_CreateWindow("ProTracker", 0, 0, 320, 200, 0);
+	if (window == NULL)
+		return false;
+	PW = direct.w;
+	PH = direct.h;
+	video.vsync60HzPresent = false;	// ProTracker keeps the time itself
+#else
 	SDL_DisplayMode dm;
 	memset(&dm, 0, sizeof (dm));
 	SDL_GetDesktopDisplayMode(0, &dm);
@@ -225,19 +255,145 @@ bool mpc_createWindow(SDL_Window **w, SDL_Renderer **r, uint32_t rendererFlags)
 		return false;
 	if (SDL_GetRendererOutputSize(renderer, &PW, &PH) != 0 || PW <= 0)
 		SDL_GetWindowSize(window, &PW, &PH);
+#endif
 	rotation = envInt("MPC_ROTATION", PH > PW ? 270 : 0);
 	if (rotation != 90 && rotation != 270)
 		rotation = 0;
+#ifdef MPC_DIRECT
+	if (PW > PH)
+		rotation = 0;	// a panel that is built in as landscape
+#endif
 	LW = rotation ? PH : PW;
 	LH = rotation ? PW : PH;
 	KH = LH - 2 * SCREEN_H;	// leaves room for the picture at double height
+#ifdef MPC_DIRECT
+	landscapePixels = SDL_CreateRGBSurfaceWithFormat(0, LW, LH, 32, SDL_PIXELFORMAT_XRGB8888);
+	expanded = malloc((size_t)PW * sizeof (uint32_t));
+	if (landscapePixels == NULL || expanded == NULL || (*r = renderer = SDL_CreateSoftwareRenderer(landscapePixels)) == NULL)
+		return false;
+#else
 	landscape = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_TARGET, LW, LH);
-	keyboardTexture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_TARGET, LW, KH);
 	SDL_SetTextureBlendMode(landscape, SDL_BLENDMODE_NONE);
+#endif
+	keyboardTexture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_TARGET, LW, KH);
 	SDL_ShowCursor(SDL_DISABLE);
 	fprintf(stderr, "MPC: screen %dx%d, rotation %d, landscape %dx%d\n", PW, PH, rotation, LW, LH);
+#ifdef MPC_DIRECT
+	return keyboardTexture != NULL;
+#else
 	return landscape != NULL && keyboardTexture != NULL;
+#endif
 }
+
+#ifdef MPC_DIRECT
+// ------------------------------------------------------------------------------------------------
+// Without a GPU. Most frames only change a little of ProTracker's picture, and display memory is slow: only what has changed
+// is enlarged and written, already rotated. Anything else (keyboard, labels, another layout) redraws the whole screen.
+// ------------------------------------------------------------------------------------------------
+
+static uint32_t shown[SCREEN_W * SCREEN_H];	// ProTracker's picture as it is on the display
+
+static void showAll(void)
+{
+	const uint32_t *src = landscapePixels->pixels;
+	const int sp = landscapePixels->pitch / 4, B = 16;	// small blocks: rotating jumps through memory
+	for (int by = 0; by < PH; by += B)
+	{
+		for (int bx = 0; bx < PW; bx += B)
+		{
+			const int ey = SDL_min(by + B, PH), ex = SDL_min(bx + B, PW);
+			for (int y = by; y < ey; y++)
+			{
+				uint32_t *d = direct.px + (size_t)y * direct.pitch;
+				if (rotation == 270)
+					for (int x = bx; x < ex; x++) d[x] = src[(size_t)x * sp + (PH - 1 - y)];
+				else if (rotation == 90)
+					for (int x = bx; x < ex; x++) d[x] = src[(size_t)(PW - 1 - x) * sp + y];
+				else
+					for (int x = bx; x < ex; x++) d[x] = src[(size_t)y * sp + x];
+			}
+		}
+	}
+	memcpy(shown, video.frameBuffer, sizeof (shown));
+	direct_flush(0, PH - 1);
+}
+
+static void showChanges(void)
+{
+	const uint32_t *now = video.frameBuffer;
+	const int kx = screenRect.w / SCREEN_W, ky = screenRect.h / SCREEN_H;
+	int first = PH, last = -1;
+	if (!rotation)
+	{
+		for (int y = 0; y < SCREEN_H; y++)
+		{
+			const uint32_t *n = now + y * SCREEN_W;
+			if (!memcmp(n, shown + y * SCREEN_W, SCREEN_W * sizeof (uint32_t)))
+				continue;
+			memcpy(shown + y * SCREEN_W, n, SCREEN_W * sizeof (uint32_t));
+			for (int x = 0, i = 0; x < SCREEN_W; x++)
+				for (int k = 0; k < kx; k++) expanded[i++] = n[x];
+			const int row = screenRect.y + y * ky;
+			for (int k = 0; k < ky; k++)
+				memcpy(direct.px + (size_t)(row + k) * direct.pitch + screenRect.x, expanded, (size_t)screenRect.w * sizeof (uint32_t));
+			first = SDL_min(first, row);
+			last = SDL_max(last, row + ky - 1);
+		}
+		direct_flush(first, last);
+		return;
+	}
+	// a column of the picture is a row of the panel
+	static int16_t top[SCREEN_W], bottom[SCREEN_W];
+	for (int x = 0; x < SCREEN_W; x++)
+	{
+		top[x] = SCREEN_H;
+		bottom[x] = -1;
+	}
+	for (int y = 0; y < SCREEN_H; y++)
+	{
+		const uint32_t *n = now + y * SCREEN_W;
+		uint32_t *s = shown + y * SCREEN_W;
+		if (!memcmp(n, s, SCREEN_W * sizeof (uint32_t)))
+			continue;
+		for (int x = 0; x < SCREEN_W; x++)
+		{
+			if (n[x] != s[x])
+			{
+				if (top[x] > y) top[x] = (int16_t)y;
+				bottom[x] = (int16_t)y;
+				s[x] = n[x];
+			}
+		}
+	}
+	for (int x = 0; x < SCREEN_W; x++)
+	{
+		if (bottom[x] < 0)
+			continue;
+		const int count = bottom[x] - top[x] + 1, X = screenRect.x + x * kx;
+		const uint32_t *n = now + top[x] * SCREEN_W + x;
+		int row, column;
+		if (rotation == 270)
+		{
+			row = PH - X - kx;
+			column = screenRect.y + top[x] * ky;
+			for (int y = 0, i = 0; y < count; y++, n += SCREEN_W)
+				for (int k = 0; k < ky; k++) expanded[i++] = *n;
+		}
+		else
+		{
+			row = X;
+			column = PW - screenRect.y - (bottom[x] + 1) * ky;
+			for (int y = 0, i = count * ky; y < count; y++, n += SCREEN_W)
+				for (int k = 0; k < ky; k++) expanded[--i] = *n;
+		}
+		for (int k = 0; k < kx; k++)
+			memcpy(direct.px + (size_t)(row + k) * direct.pitch + column, expanded, (size_t)(count * ky) * sizeof (uint32_t));
+		first = SDL_min(first, row);
+		last = SDL_max(last, row + kx - 1);
+	}
+	direct_flush(first, last);
+}
+#endif
 
 static void drawKeyboard(void);
 
@@ -304,6 +460,17 @@ static void layout(void)
 void mpc_present(SDL_Texture *picture)
 {
 	layout();
+#ifdef MPC_DIRECT
+	static bool wasOver = true, wasKeyboard;
+	const bool over = listRow >= 0 || (message[0] && (int32_t)(messageUntil - SDL_GetTicks()) > 0);
+	if (!over && !wasOver && keyboardVisible == wasKeyboard && !(keyboardVisible && keyboardDirty) && !wantShot[0])
+	{
+		showChanges();
+		return;
+	}
+	wasOver = over;
+	wasKeyboard = keyboardVisible;
+#endif
 	if (keyboardVisible)
 		drawKeyboard();
 	SDL_SetRenderTarget(renderer, landscape);
@@ -335,11 +502,16 @@ void mpc_present(SDL_Texture *picture)
 		SDL_FreeSurface(s);
 		wantShot[0] = '\0';
 	}
+#ifdef MPC_DIRECT
+	SDL_RenderFlush(renderer);
+	showAll();
+#else
 	SDL_SetRenderTarget(renderer, NULL);
 	SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
 	SDL_RenderClear(renderer);
 	const SDL_Rect dst = { (PW - LW) / 2, (PH - LH) / 2, LW, LH };
 	SDL_RenderCopyEx(renderer, landscape, NULL, &dst, rotation, NULL, SDL_FLIP_NONE);
+#endif
 }
 
 uint32_t mpc_getMouse(int32_t *x, int32_t *y)
@@ -441,6 +613,39 @@ static void showKeyboard(bool on)
 	latched = 0;
 	fnLayer = false;
 }
+
+#ifdef MPC_DIRECT
+// a key of a USB keyboard: the modifiers, and the letter for text fields (US layout, from the table above)
+static void usbKey(const SDL_KeyboardEvent *k)
+{
+	const SDL_Scancode code = k->keysym.scancode;
+	const uint16_t mods = k->keysym.mod;
+	SDL_SetModState((SDL_Keymod)mods);
+	modsSet = 0;
+	if (k->type != SDL_KEYDOWN || !ui.editTextFlag || (mods & (KMOD_CTRL | KMOD_ALT | KMOD_GUI)))
+		return;
+	char c = code == SDL_SCANCODE_SPACE ? ' ' : '\0';
+	if (code >= SDL_SCANCODE_KP_1 && code <= SDL_SCANCODE_KP_0)
+		c = "1234567890"[code - SDL_SCANCODE_KP_1];
+	for (int j = 0; j < 5; j++)
+	{
+		for (int i = 0; i < rows[j].n; i++)
+		{
+			const vkey_t *v = &rows[j].keys[i];
+			if (!v->special && v->code == code && v->shifted != NULL)
+				c = (mods & KMOD_SHIFT) ? v->shifted[0] : (char)SDL_tolower(v->label[0]);
+		}
+	}
+	if (c)
+	{
+		SDL_Event e;
+		memset(&e, 0, sizeof (e));
+		e.type = SDL_TEXTINPUT;
+		e.text.text[0] = c;
+		SDL_PushEvent(&e);
+	}
+}
+#endif
 
 static void dropLatches(void)
 {
@@ -734,8 +939,55 @@ static void openDiskOp(void)
 	}
 }
 
+// First-generation MPCs have no step buttons (on the MPC X those notes are Q-Links and number keys), and the MPC One has no arrows.
+// Returns the Live III's note for the same job, 0 = done here, or nothing to do.
+static int gen1, key61, key37;
+static int gen1Button(int note, bool on)
+{
+	const bool shift = SDL_AtomicGet(&shiftHeld) != 0;
+	const bool busy = ui.askBoxShown || ui.editTextFlag || editor.mod2WavOngoing || editor.pat2SmpOngoing || diskop.isFilling;
+	if (key61 && note == 0x32)						// the Key 61's second SHIFT
+		return 0x31;
+	switch (note)
+	{
+		case 0x7B: return 0x7F;						// MENU: on-screen keyboard
+		case 0x32: return 0x5C;						// BROWSE: Disk Op.
+		case 0x06: return 0x5D;						// SAMPLE EDIT: Sampler
+		case 0x2A: return key37 ? 0x5C : 0x5E;		// NEXT SEQ: Pos Ed. (the Key 37's SAVE: Disk Op.)
+		case 0x02: return 0x5F;						// PROGRAM EDIT: Edit Op.
+		case 0x23: case 0x24: case 0x25: case 0x26: // PAD BANK A-D: channel 1-4
+			return note - 0x23 + 0x60;
+		case 0x41: return 0x44;						// cursor left
+		case 0x34:									// MAIN: close Disk Op., Sampler and so on
+			if (on && !busy)
+			{
+				if (ui.samplerScreenShown) exitFromSam();
+				closeScreens();
+			}
+			return 0;
+		case 0x50:									// OVERDUB: record while the pattern plays
+			if (on && !busy && !ui.samplerScreenShown)
+			{
+				play(true, false);
+				editor.currMode = MODE_RECORD;
+				pointerSetMode(POINTER_MODE_EDIT, DO_CARRY);
+			}
+			return 0;
+		case 0x36: case 0x37:						// SHIFT and + / -: next / previous channel
+			if (!shift || busy)
+				return note;
+			if (on)
+				tapKey(SDL_SCANCODE_TAB, note == 0x36 ? 0 : KMOD_LSHIFT);
+			return 0;
+		case 0x29: case 0x72: return 0;
+		default: return (note >= 0x54 && note <= 0x6E) ? 0 : note;
+	}
+}
+
 static void mpcButton(int note, bool on)
 {
+	if (gen1 && (note = gen1Button(note, on)) == 0)
+		return;
 	if (note == 0x31)
 	{
 		SDL_AtomicSet(&shiftHeld, on);
@@ -906,6 +1158,11 @@ static void connectPort(int client, int port)
 	if (strstr(name, "Midi Through") || strstr(name, "mpc-exit-button") || (caps & need) != need || (caps & SND_SEQ_PORT_CAP_NO_EXPORT))
 		return;
 	mpcClient[client] = strstr(name, "MPC") != NULL;
+	if (mpcClient[client])
+	{
+		key61 |= strstr(name, "Key 61") != NULL;
+		key37 |= strstr(name, "Key 37") != NULL;
+	}
 	if (snd_seq_connect_from(seq, inPort, client, port) == 0)
 		fprintf(stderr, "MPC: MIDI in from %d:%d %s / %s\n", client, port, name, portName);
 }
@@ -914,7 +1171,10 @@ static bool isDin(int client, int port)
 {
 	snd_seq_port_info_t *pi;
 	snd_seq_port_info_alloca(&pi);
-	return snd_seq_get_any_port_info(seq, client, port, pi) == 0 && strstr(snd_seq_port_info_get_name(pi), "DIN") != NULL;
+	if (snd_seq_get_any_port_info(seq, client, port, pi) != 0)
+		return false;
+	const char *name = snd_seq_port_info_get_name(pi);
+	return strstr(name, "DIN") || (gen1 && (strstr(name, "MIDI Port") || strstr(name, "MIDI In") || strstr(name, "MIDI Out")));
 }
 
 static void midiEvent(const snd_seq_event_t *ev)
@@ -1067,6 +1327,7 @@ void mpc_tick(void)
 		started = true;
 		SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
 		SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
+		gen1 = envInt("MPC_GEN1", GEN1_DEFAULT);
 		startMidi();
 		if (getenv("MPC_MESSAGE") != NULL && *getenv("MPC_MESSAGE"))
 		{
@@ -1075,6 +1336,9 @@ void mpc_tick(void)
 		}
 	}
 	runTest();
+#ifdef MPC_DIRECT
+	direct_pump();
+#endif
 	if (touchState == T_PENDING && SDL_GetTicks() - downTime >= PRESS_DELAY)
 		sendPress();
 	resyncFingers();
@@ -1101,6 +1365,13 @@ bool mpc_handleEvent(const SDL_Event *e)
 			tapKey(SDL_SCANCODE_ESCAPE, 0);
 			quitAgain = true;
 			return true;
+#ifdef MPC_DIRECT
+		case SDL_KEYDOWN:
+		case SDL_KEYUP:
+			if (e->key.windowID == DIRECT_WINDOW)
+				usbKey(&e->key);
+			return false;
+#endif
 		case SDL_FINGERDOWN:
 		case SDL_FINGERMOTION:
 		case SDL_FINGERUP:

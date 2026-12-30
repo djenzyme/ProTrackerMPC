@@ -1,4 +1,5 @@
 {
     "name": "ProTracker",
-    "file64": "run.sh"
+    "file64": "run.sh",
+    "file32": "run.sh"
 }

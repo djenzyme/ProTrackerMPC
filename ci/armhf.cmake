@@ -1,0 +1,12 @@
+# Cross-compiling for first-generation MPCs (32-bit ARM). Environment: ARM32 = compiler prefix, ARM32_ROOT = extra folder with ALSA (optional).
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR armv7l)
+set(CMAKE_C_COMPILER "$ENV{ARM32}gcc")
+set(CMAKE_CXX_COMPILER "$ENV{ARM32}g++")
+set(CMAKE_LIBRARY_ARCHITECTURE arm-linux-gnueabihf)
+if(DEFINED ENV{ARM32_ROOT})
+	list(APPEND CMAKE_FIND_ROOT_PATH "$ENV{ARM32_ROOT}")
+	set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+	set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+endif()
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
