@@ -1,0 +1,59 @@
+
+=== SDL2: KMSDRM, GLES and ALSA only, using the MPC's own GPU and sound libraries at run time
+--   SDL_KMSDRM                  (Wanted: ON): ON
+--   SDL_ALSA                    (Wanted: ON): ON
+--   SDL_OPENGLES                (Wanted: ON): ON
+
+=== pt2-clone 8d141e365d936c9452584d47f085370ca3f202a7 with the MPC changes
+-- Found ALSA: /usr/lib/aarch64-linux-gnu/libasound.so (found version "1.2.8") 
+
+=== helpers
+
+=== package
+bundled libz.so.1
+bundled libSDL2-2.0.so.0
+
+=== checks
+/__w/_temp/pkg/Launchers/ProTracker/bin/protracker: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=43ed152a509480292f15cb0705384162c39e0bb6, for GNU/Linux 3.7.0, stripped
+newest needed: GLIBC_2.34 (MPC has 2.39)
+2.9M	/__w/_temp/pkg/Launchers/ProTracker
+
+=== SDL2 for 32-bit: no GPU, only software drawing and ALSA (the display and touch are in src/mpc_direct.c)
+--   SDL_ALSA                    (Wanted: ON): ON
+
+=== pt2-clone 8d141e365d936c9452584d47f085370ca3f202a7 with the MPC changes, drawing straight to the display
+-- Found ALSA: /usr/lib/arm-linux-gnueabihf/libasound.so (found version "1.2.8") 
+
+=== helpers
+
+=== checks
+ld-linux-armhf.so.3
+libSDL2-2.0.so.0
+libasound.so.2
+libc.so.6
+libm.so.6
+newest needed: GLIBC_2.34 (MPC software 3.11 for the Live III has 2.39)
+1.5M	/__w/_temp/pkg/Launchers/ProTracker/bin32
+run 1: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+run 2: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+run 3: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+run 4: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+run 5: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+run 6: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+run 7: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+run 8: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+run 9: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+run 10: pictures diskop.bmp notes.bmp ProTracker ended, status 137
+ProTracker launch Wed Dec 30 18:13:58 UTC 2026, 383829ef7e57 7.0.0-1020-azure aarch64, card /tmp/tmp.RVqKgkGrSZ/card
+empty.adf: NOT READABLE (a game, a copy-protected or damaged disk, or its songs are packed)
+pid 15165
+ALSA lib seq_hw.c:466:(snd_seq_hw_open) open /dev/snd/seq failed: No such file or directory
+exit-button: cannot open ALSA sequencer
+ProTracker ended, status 0
+restarting MPC software
+MPC: screen 1024x768, rotation 270, landscape 768x1024
+MPC: cannot open the ALSA sequencer: no pads, buttons or MIDI
+empty.adf: NOT READABLE (a game, a copy-protected or damaged disk, or its songs are packed)
+smoke test passed
+empty.adf: NOT READABLE (a game, a copy-protected or damaged disk, or its songs are packed)
+gen 1 smoke test passed
